@@ -11,10 +11,11 @@
 
 # SV THỰC HIỆN
 
-**Họ và tên:** Nguyễn Thăng  
+**Họ và tên:** Nguyễn Tiến Thắng
 **MSSV:** K225480106058 
 **Lớp:** 58KTPM  
 link git đề bài : https://github.com/duycop/Developing-applications-with-open-source/blob/main/btvn_04.md
+
 # CÁC BƯỚC THỰC HIỆN BÀI TẬP 4
 
 ## 1. Mục tiêu bài tập
