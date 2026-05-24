@@ -1,3 +1,20 @@
+# ĐỀ BÀI
+
+## KHAI THÁC N8N ĐỂ TỰ ĐỘNG ĐĂNG BÀI LÊN WORDPRESS
+
+**Môn:** Phát triển ứng dụng với mã nguồn mở - TEE0421  
+**Lớp:** 58KTPM  
+**Bài tập:** Bài tập 04  
+**Deadline:** 23h59 ngày 25/05/2026  
+
+---
+
+# SV THỰC HIỆN
+
+**Họ và tên:** Nguyễn Thăng  
+**MSSV:** K225480106058 
+**Lớp:** 58KTPM  
+link git đề bài : https://github.com/duycop/Developing-applications-with-open-source/blob/main/btvn_04.md
 # CÁC BƯỚC THỰC HIỆN BÀI TẬP 4
 
 ## 1. Mục tiêu bài tập
