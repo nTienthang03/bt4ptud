@@ -1,466 +1,421 @@
-# bt4ptud
+# CÁC BƯỚC THỰC HIỆN BÀI TẬP 4
 
-* Domain: `nthangi.id.vn`
-* WP: `wp.nthangi.id.vn`
-* PMA: `pma.nthangi.id.vn`
-* n8n: `n8n.nthangi.id.vn`
-* WordPress port: `8082`
-* phpMyAdmin port: `8081`
-* n8n port: `5678`
+## 1. Mục tiêu bài tập
 
-## BƯỚC 1 — Vào thư mục project
+Bài tập yêu cầu xây dựng một hệ thống tự động đăng bài lên WordPress bằng n8n.
 
-SSH vào Ubuntu rồi:
+Luồng hoạt động cuối cùng là:
 
-```bash
-cd ~
-mkdir bt4-n8n
-cd bt4-n8n
+```text
+Người dùng nhắn tin vào Telegram Bot
+        ↓
+n8n nhận nội dung tin nhắn
+        ↓
+Google Gemini tạo bài viết HTML/CSS
+        ↓
+Code JavaScript tách tiêu đề và nội dung
+        ↓
+WordPress tự động đăng bài
 ```
 
 ---
 
-## BƯỚC 2 — Tạo `docker-compose.yml`
+# PHẦN 1: CÀI ĐẶT DOCKER VÀ CHẠY CÁC SERVICE
+
+## 2. Tạo thư mục bài tập
+
+Trên Ubuntu, tạo thư mục riêng cho bài tập 4:
+
+```bash
+mkdir ~/bt4-n8n
+cd ~/bt4-n8n
+```
+
+Thư mục này dùng để chứa file `docker-compose.yml`.
+
+---
+
+## 3. Tạo file docker-compose.yml
+
+Tạo file:
 
 ```bash
 nano docker-compose.yml
 ```
 
-Dán file này (đúng yêu cầu đề):
+Nội dung file gồm 5 service:
 
 ```yaml
-version: '3.9'
-
 services:
 
-  mariadb:
+  bt4-mariadb:
     image: mariadb:latest
-    container_name: mariadb
+    container_name: bt4-mariadb
     restart: always
     environment:
       TZ: "Asia/Ho_Chi_Minh"
       MARIADB_ROOT_PASSWORD: root123
-      MARIADB_DATABASE: wpuser
-      MARIADB_USER: wpuser
-      MARIADB_PASSWORD: wp123
-    command: --default-time-zone='+07:00'
+      MARIADB_DATABASE: bt4wp
+      MARIADB_USER: bt4wp
+      MARIADB_PASSWORD: bt4pass
     volumes:
-      - mariadb_data:/var/lib/mysql
+      - bt4_mariadb_data:/var/lib/mysql
 
-  phpmyadmin:
+  bt4-phpmyadmin:
     image: phpmyadmin:latest
-    container_name: phpmyadmin
+    container_name: bt4-phpmyadmin
     restart: always
     ports:
-      - "8081:80"
+      - "8091:80"
     environment:
-      PMA_HOST: mariadb
+      PMA_HOST: bt4-mariadb
       PMA_ARBITRARY: 1
     depends_on:
-      - mariadb
+      - bt4-mariadb
 
-  wordpress:
+  bt4-wordpress:
     image: wordpress:latest
-    container_name: wordpress
+    container_name: bt4-wordpress
     restart: always
     ports:
-      - "8082:80"
+      - "8092:80"
     environment:
       TZ: "Asia/Ho_Chi_Minh"
-      WORDPRESS_DB_HOST: mariadb
-      WORDPRESS_DB_NAME: wpuser
-      WORDPRESS_DB_USER: wpuser
-      WORDPRESS_DB_PASSWORD: wp123
-    depends_on:
-      - mariadb
+      WORDPRESS_DB_HOST: bt4-mariadb
+      WORDPRESS_DB_NAME: bt4wp
+      WORDPRESS_DB_USER: bt4wp
+      WORDPRESS_DB_PASSWORD: bt4pass
     volumes:
-      - wordpress_data:/var/www/html
+      - bt4_wordpress_data:/var/www/html
+    depends_on:
+      - bt4-mariadb
 
-  n8n:
+  bt4-n8n:
     image: n8nio/n8n:latest
-    container_name: n8n
+    container_name: bt4-n8n
     restart: always
     ports:
-      - "5678:5678"
+      - "5688:5678"
     environment:
       TZ: "Asia/Ho_Chi_Minh"
-      WEBHOOK_URL: https://n8n.nthangi.id.vn/
-      N8N_HOST: n8n.nthangi.id.vn
+      WEBHOOK_URL: https://n8n-bt4.nthangi.id.vn/
+      N8N_HOST: n8n-bt4.nthangi.id.vn
       N8N_PROTOCOL: https
       N8N_PORT: 5678
     volumes:
-      - n8n_data:/home/node/.n8n
+      - bt4_n8n_data:/home/node/.n8n
 
-  cloudflared:
+  bt4-cloudflared:
     image: cloudflare/cloudflared:latest
-    container_name: cloudflared
+    container_name: bt4-cloudflared
     restart: always
     command: tunnel --no-autoupdate run --token TOKEN_CLOUDFLARE
+    depends_on:
+      - bt4-wordpress
+      - bt4-phpmyadmin
+      - bt4-n8n
 
 volumes:
-  mariadb_data:
-  wordpress_data:
-  n8n_data:
+  bt4_mariadb_data:
+  bt4_wordpress_data:
+  bt4_n8n_data:
 ```
 
-Lưu:
+Trong đó:
 
 ```text
-Ctrl + O
-Enter
-Ctrl + X
+bt4-mariadb      → Cơ sở dữ liệu cho WordPress
+bt4-phpmyadmin   → Giao diện quản lý MariaDB
+bt4-wordpress    → Website WordPress
+bt4-n8n          → Công cụ automation
+bt4-cloudflared  → Public website ra Internet
 ```
 
 ---
 
-## BƯỚC 3 — Chạy Docker
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/32ef4b2e-e889-4bd0-8b8d-2905672cd947" />
+
+
+## 4. Lấy token Cloudflare Tunnel
+
+Vào Cloudflare:
+
+```text
+Zero Trust → Networks → Tunnels
+```
+
+Chọn tunnel:
+
+```text
+blog-tunnel
+```
+
+Vào phần chạy tunnel bằng Docker, copy token sau `--token`.
+
+Sau đó thay trong file compose:
+
+```yaml
+command: tunnel --no-autoupdate run --token TOKEN_CLOUDFLARE
+```
+
+bằng token thật.
+
+---
+
+## 5. Chạy Docker Compose
+
+Chạy lệnh:
 
 ```bash
 docker compose up -d
 ```
 
-Kiểm tra:
+Kiểm tra container:
 
 ```bash
 docker ps
 ```
 
-Phải thấy:
+Kết quả phải có đủ:
 
 ```text
-mariadb
-wordpress
-phpmyadmin
-n8n
-cloudflared
+bt4-mariadb
+bt4-phpmyadmin
+bt4-wordpress
+bt4-n8n
+bt4-cloudflared
 ```
 
-**STATUS phải là Up**, không restart liên tục.
+Tất cả phải ở trạng thái `Up`.
 
-📸 **CHỤP ẢNH 1:** `docker ps`
+---
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/80876959-b773-4ef6-bfdc-6285f3b806ab" />
+
+
+# PHẦN 2: CẤU HÌNH CLOUDFLARE ROUTE
+
+## 6. Tạo route public cho các service
+
+Trong Cloudflare Tunnel `blog-tunnel`, tạo 3 route:
+
+```text
+wp-bt4.nthangi.id.vn
+→ http://bt4-wordpress:80
+```
+
+```text
+pma-bt4.nthangi.id.vn
+→ http://bt4-phpmyadmin:80
+```
+
+```text
+n8n-bt4.nthangi.id.vn
+→ http://bt4-n8n:5678
+```
+
+Sau đó restart cloudflared:
+
+```bash
+docker restart bt4-cloudflared
+```
+
+---
+<img width="1342" height="720" alt="image" src="https://github.com/user-attachments/assets/2ccfd86d-8e55-4f18-a46c-160dcec1c295" />
+
+## 7. Kiểm tra các đường dẫn
+
+Mở trình duyệt:
+
+```text
+https://wp-bt4.nthangi.id.vn
+```
+
+```text
+https://pma-bt4.nthangi.id.vn
+```
+
+```text
+https://n8n-bt4.nthangi.id.vn
+```
+
+Nếu vào được cả 3 trang là phần Docker + Cloudflare đã hoàn thành.
 
 ---
 
-## BƯỚC 4 — Cloudflare Tunnel
+# PHẦN 3: CẤU HÌNH WORDPRESS
 
-Mở Cloudflare Dashboard:
+## 8. Cài đặt WordPress
 
-### Zero Trust
-
-→ Networks
-→ Tunnels
-→ chọn tunnel của bạn
-
-### Public Hostnames / Routes
-
-Thêm:
-
-### WordPress
-
-Subdomain:
+Truy cập:
 
 ```text
-wp
+https://wp-bt4.nthangi.id.vn
 ```
 
-Domain:
+Điền thông tin database:
 
 ```text
-nthangi.id.vn
+Database Name: bt4wp
+Username: bt4wp
+Password: bt4pass
+Database Host: bt4-mariadb
+Table Prefix: wp_
 ```
 
-Service:
+Sau đó tạo tài khoản quản trị WordPress.
+
+Ví dụ:
 
 ```text
-http://localhost:8082
+Username: thang
+Password:@Admin123
+Email: tienthangws@gmail.com
 ```
-
-Save
 
 ---
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/e84b6826-413c-47bb-9c50-4743efd3e505" />
 
-### phpMyAdmin
 
-Subdomain:
+## 9. Kiểm tra database bằng phpMyAdmin
 
-```text
-pma
-```
-
-Service:
+Truy cập:
 
 ```text
-http://localhost:8081
+https://pma-bt4.nthangi.id.vn
 ```
 
-Save
-
----
-
-### n8n
-
-Subdomain:
+Đăng nhập:
 
 ```text
-n8n
+Username: root
+Password: root123
 ```
 
-Service:
-
-```text
-http://localhost:5678
-```
-
-Save
-
-📸 **CHỤP ẢNH 2:** các route cloudflare
-
----
-
-## BƯỚC 5 — Mở phpMyAdmin
-
-Vào:
-
-```text
-https://pma.nthangi.id.vn
-```
-
-Login:
-
-```text
-user: root
-pass: root123
-```
-
-Bạn sẽ thấy **database wpuser chưa có bảng**
-
-📸 **CHỤP ẢNH 3:** DB rỗng
-
----
-
-## BƯỚC 6 — Cài WordPress
-
-Mở:
-
-```text
-https://wp.nthangi.id.vn
-```
-
-Điền:
-
-Database Name:
-
-```text
-wpuser
-```
-
-Username:
-
-```text
-wpuser
-```
-
-Password:
-
-```text
-wp123
-```
-
-Database Host:
-
-```text
-mariadb
-```
-
-Prefix:
-
-```text
-wp_
-```
-
-Tiếp tục setup.
-
-Tạo:
-
-```text
-username: admin
-password: (tự đặt)
-email: email thật
-```
-
-📸 **CHỤP ẢNH 4:** wp-admin
-
----
-
-## BƯỚC 7 — Kiểm tra DB có bảng
-
-Quay lại:
-
-```text
-https://pma.nthangi.id.vn
-```
-
-Mở DB `wpuser`
-
-Bạn sẽ thấy:
+Sau khi cài WordPress, database `bt4wp` sẽ xuất hiện các bảng:
 
 ```text
 wp_posts
 wp_users
 wp_options
+wp_comments
+wp_terms
 ...
 ```
 
-📸 **CHỤP ẢNH 5:** bảng DB WordPress
-
 ---
 
-## BƯỚC 8 — Tạo 2 bài viết thủ công
+## 10. Tạo Application Password cho n8n
 
-Trong:
+Vào WordPress Admin:
 
 ```text
-/wp-admin
+https://wp-bt4.nthangi.id.vn/wp-admin
 ```
 
-### Bài 1
-
-Giới thiệu bản thân
-
-Có:
-
-* thông tin cá nhân
-* sở thích
-* ảnh/video nếu muốn
-
-### Bài 2
-
-Kiến thức học được môn mã nguồn mở
-
-Ví dụ:
-
-* Docker
-* WordPress
-* MariaDB
-* Cloudflare Tunnel
-* n8n
-* automation
-
-📸 **CHỤP ẢNH 6:** 2 bài viết
-
----
-
-## BƯỚC 9 — Vào n8n
-
-Mở:
+Chọn:
 
 ```text
-https://n8n.nthangi.id.vn
+Users → Profile
 ```
 
-Tạo account admin.
+Kéo xuống phần:
 
-Điền email thật.
+```text
+Application Passwords
+```
 
----
+Ở ô tên nhập:
 
-### License key
+```text
+n8n
+```
 
 Bấm:
 
 ```text
-Send me a License key
+Add Application Password
 ```
 
-Điền thông tin.
-
-Check mail.
-
-Copy key.
-
-Vào:
-
-```text
-Settings
-→ Usage and Plan
-→ Enter Activation Key
-```
-
-Paste key.
-
-Nếu đúng sẽ hiện:
-
-```text
-Your Registered Community Edition has been successfully activated
-```
-
-📸 **CHỤP ẢNH 7:** activated
+WordPress sẽ sinh ra một mật khẩu ứng dụng. Copy mật khẩu này để lát dùng trong n8n.
 
 ---
 
-## BƯỚC 10 — Tạo Telegram Bot
+<img width="1342" height="720" alt="image" src="https://github.com/user-attachments/assets/08466df4-0468-4a54-b83d-87a3535a84e4" />
 
-Telegram:
 
-Chat:
+# PHẦN 4: TẠO TELEGRAM BOT
+
+## 11. Tạo bot bằng BotFather
+
+Mở Telegram, tìm:
 
 ```text
 @BotFather
 ```
 
-Gõ:
+Gửi lệnh:
 
 ```text
 /newbot
 ```
 
-Đặt:
-
-Tên bot
-
-Ví dụ:
+Đặt tên bot:
 
 ```text
-ThangAIWPBot
+Thang AI Blog
 ```
 
-username bot:
+Đặt username bot:
 
 ```text
-thang_ai_wp_bot
+thang_ai_blog_bot
 ```
 
-BotFather trả về token.
+Username phải kết thúc bằng chữ `bot`.
 
-Ví dụ:
+Sau khi tạo xong, BotFather trả về token dạng:
 
 ```text
-123456:ABCDEF
+8842563260:AA...
 ```
 
-**Copy token**
+Token này dùng để kết nối Telegram với n8n.
 
 ---
+<img width="1342" height="720" alt="image" src="https://github.com/user-attachments/assets/edd535d4-3fd7-44f0-8bf3-0362ef2c9ab3" />
 
-### Quan trọng
+## 12. Chat thử với bot
 
-Mở bot mới vừa tạo.
+Mở bot:
 
-Chat thử:
+```text
+t.me/thang_ai_blog_bot
+```
+
+Nhấn Start và gửi thử:
 
 ```text
 hello
 ```
 
-Bước này bắt buộc.
-
-📸 **CHỤP ẢNH 8:** bot telegram
+Việc này giúp Telegram kích hoạt bot để n8n nhận được tin nhắn.
 
 ---
 
-## BƯỚC 11 — Tạo workflow n8n
 
-Home:
+# PHẦN 5: CẤU HÌNH WORKFLOW TRONG N8N
+
+## 13. Tạo workflow mới
+
+Truy cập:
+
+```text
+https://n8n-bt4.nthangi.id.vn
+```
+
+Tạo tài khoản admin n8n nếu lần đầu sử dụng.
+
+Sau đó chọn:
 
 ```text
 Create Workflow
@@ -468,141 +423,167 @@ Create Workflow
 
 ---
 
-### Node 1: Telegram Trigger
+# NODE 1: TELEGRAM TRIGGER
 
-Search:
+## 14. Thêm node Telegram Trigger
+
+Thêm node:
 
 ```text
 Telegram Trigger
 ```
 
-Chọn:
+Cấu hình:
 
 ```text
-On Message
+Trigger On: Message
 ```
 
-Credential:
+Tạo Credential mới và dán token Telegram Bot vào.
+<img width="1342" height="720" alt="image" src="https://github.com/user-attachments/assets/cf44b150-3769-40d8-99bf-e42a51b991ef" />
+
+Sau đó bấm:
 
 ```text
-Set up credential
+Execute step
 ```
 
-Paste token bot.
+Gửi tin nhắn `hello` vào bot Telegram.
 
-Test node.
-
-Bạn chat bot sẽ thấy data hiện ra.
-
-📸 **CHỤP ẢNH 9**
+Nếu n8n nhận được dữ liệu `message.text` thì Telegram Trigger đã hoạt động.
 
 ---
 
-## BƯỚC 12 — Google Gemini
+<img width="1920" height="1080" alt="Screenshot (931)" src="https://github.com/user-attachments/assets/9a7b4beb-9323-4219-81c3-8d2ab0c193b8" />
 
-Search:
+
+# NODE 2: GOOGLE GEMINI
+
+## 15. Tạo Gemini API Key
+
+Vào:
 
 ```text
-Google Gemini
+https://aistudio.google.com/app/apikey
 ```
 
-Chọn:
+Bấm:
 
 ```text
-Message a Model
+Create API Key
 ```
+
+Copy API key.
+
+---
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/116166cd-3871-4a09-a6e3-47f7711a041d" />
+
+
+## 16. Thêm node Google Gemini
+
+Thêm node:
+
+```text
+Message a model
+```
+
+Cấu hình:
+
+```text
+Resource: Text
+Operation: Message a Model
+Model: gemini-3-flash-preview
+```
+
+Tạo credential Gemini và dán API key vừa lấy.
 
 ---
 
-### API KEY
+## 17. Cấu hình Prompt
 
-Mở:
-
-```text
-https://aistudio.google.com/api-keys
-```
-
-Create API key.
-
-Paste vào n8n.
-
----
-
-Prompt:
+Trong ô Prompt, chuyển sang Expression và nhập:
 
 ```text
 {{ $json.message.text }}
 
-Hãy tạo bài viết blog bằng HTML+CSS.
-Trả về JSON duy nhất theo format:
-
+Hãy tạo bài viết chuẩn WordPress.
+Trả kết quả ở dạng JSON:
 {
-"post_title":"",
-"post_content":""
+  "post_title": "...",
+  "post_content": "..."
 }
 
-post_content phải là HTML sạch để đăng WordPress.
-Không markdown.
+post_content phải là HTML + CSS đẹp để đăng lên WordPress.
+Không dùng markdown.
 ```
 
-Bật:
+Ý nghĩa:
 
 ```text
-Output content as JSON
+{{ $json.message.text }}
 ```
 
-### Option nên dùng:
+là nội dung người dùng nhắn vào Telegram Bot.
 
-**System Message**
-
-Dùng:
-
-```text
-Bạn là AI chuyên viết bài WordPress chuẩn SEO.
-Luôn trả về JSON hợp lệ.
-```
-
-📸 **CHỤP ẢNH 10**
+Gemini sẽ nhận nội dung này làm yêu cầu và tạo bài viết.
 
 ---
 
-## BƯỚC 13 — Code JS Node
+<img width="1920" height="1080" alt="Screenshot (936)" src="https://github.com/user-attachments/assets/92841019-f459-48f3-9a06-ddd926bc396f" />
 
-Add:
+# NODE 3: CODE IN JAVASCRIPT
 
-```text
-Code
-```
+## 18. Thêm node Code
 
-Language:
+Thêm node:
 
 ```text
-JavaScript
+Code in JavaScript
 ```
 
-Dán:
+Mục đích của node này là lấy kết quả Gemini trả về, tách ra thành:
+
+```text
+title
+content
+```
+
+Code sử dụng:
 
 ```javascript
-const rawText =
-$input.first().json.content.parts[0].text;
+const rawText = $input.first().json.content.parts[0].text;
 
-const cleanData = JSON.parse(rawText);
+const jsonMatch = rawText.match(/\{[\s\S]*\}/);
 
-return {
-  title: cleanData.post_title,
-  content: cleanData.post_content
-};
+const cleanData = JSON.parse(jsonMatch[0]);
+
+return [
+  {
+    json: {
+      title: cleanData.post_title,
+      content: cleanData.post_content
+    }
+  }
+];
 ```
 
-Execute previous node để test.
+Sau khi chạy node Code, kết quả đầu ra có dạng:
 
-📸 **CHỤP ẢNH 11**
+```json
+{
+  "title": "Tiêu đề bài viết",
+  "content": "<style>...</style><h1>...</h1><p>...</p>"
+}
+```
 
 ---
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/0191e8cd-9efe-4d0b-a780-ae8be4bead1c" />
 
-## BƯỚC 14 — WordPress Node
+# NODE 4: WORDPRESS CREATE POST
 
-Add:
+## 19. Thêm node WordPress
+
+Thêm node:
 
 ```text
 WordPress
@@ -611,131 +592,195 @@ WordPress
 Chọn:
 
 ```text
-Create a Post
+Resource: Post
+Operation: Create
 ```
 
 ---
 
-### Tạo mật khẩu ứng dụng WP
+## 20. Tạo WordPress Credential
 
-Mở:
+Trong node WordPress, tạo credential mới.
 
-```text
-https://wp.nthangi.id.vn/wp-admin
-```
-
-Users
-→ Profile
-
-Cuối trang:
+Điền:
 
 ```text
-Application Password
+WordPress URL: https://wp-bt4.nthangi.id.vn
+Username: thang
+Password: Application Password đã tạo ở WordPress
+Ignore SSL Issues: ON
 ```
 
-Tên:
-
-```text
-n8n
-```
-
-Add.
-
-Copy password 24 ký tự.
+Lưu credential.
 
 ---
 
-### Credential n8n
+## 21. Mapping dữ liệu
 
-URL:
+Ở trường Title, chọn Expression và nhập:
 
-```text
-https://wp.nthangi.id.vn
+```javascript
+{{ $json.title }}
 ```
 
-Username:
+Ở trường Content, chọn Expression và nhập:
 
-```text
-admin
+```javascript
+{{ $json.content }}
 ```
 
-Password:
-
-```text
-(mật khẩu ứng dụng)
-```
-
-Bật:
-
-```text
-Ignore SSL Issues
-```
-
----
-
-### Mapping field
-
-Title:
-
-kéo:
-
-```text
-title
-```
-
-Content:
-
-kéo:
-
-```text
-content
-```
-
-Status:
+Ở trường Status chọn:
 
 ```text
 Publish
 ```
 
-📸 **CHỤP ẢNH 12**
+Lưu ý: nếu để chế độ `Fixed`, n8n sẽ đăng nguyên chữ `{{ $json.title }}`. Vì vậy phải chuyển sang `Expression`.
 
 ---
 
-## BƯỚC 15 — Publish workflow
+# PHẦN 6: KẾT NỐI CÁC NODE
 
-Góc phải trên:
+## 22. Nối các node theo thứ tự
+
+Workflow hoàn chỉnh:
 
 ```text
-Publish
+Telegram Trigger
+        ↓
+Message a model
+        ↓
+Code in JavaScript
+        ↓
+Create a post
+```
+
+---
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/d8334113-e17d-4017-89cd-d0a0ae997ee7" />
+
+
+## 23. Test workflow
+
+Bấm:
+
+```text
+Execute Workflow
+```
+
+Sau đó gửi tin nhắn Telegram:
+
+```text
+Viết bài giới thiệu về du lịch Sa Pa
+```
+
+Nếu thành công, các node sẽ báo màu xanh.
+
+Vào WordPress:
+
+```text
+https://wp-bt4.nthangi.id.vn
+```
+
+hoặc:
+
+```text
+https://wp-bt4.nthangi.id.vn/wp-admin/edit.php
+```
+
+sẽ thấy bài viết mới được tạo.
+
+---
+
+# PHẦN 7: PUBLISH WORKFLOW
+
+## 24. Bật workflow chạy tự động
+
+Ở góc trên bên phải n8n, bật trạng thái:
+
+```text
+Published
+```
+
+Sau khi bật, workflow sẽ tự chạy khi Telegram Bot nhận tin nhắn mới.
+
+---
+
+## 25. Test tự động
+
+Mở Telegram bot:
+
+```text
+t.me/thang_ai_blog_bot
+```
+
+Gửi tin nhắn:
+
+```text
+Viết bài về trí tuệ nhân tạo AI
+```
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/89a69d57-0765-47fd-ac88-928f39273a51" />
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/36997c49-4a04-47a0-8744-18786446baee" />
+
+
+Hệ thống sẽ tự động:
+
+```text
+Nhận tin nhắn Telegram
+→ Gửi sang Gemini
+→ Tạo HTML/CSS
+→ Tách title/content bằng JavaScript
+→ Đăng bài lên WordPress
+```
+
+---
+<img width="1920" height="1080" alt="Screenshot (957)" src="https://github.com/user-attachments/assets/1b9e7c4f-a59c-411d-a90d-994cf448f768" />
+
+
+# PHẦN 8: KẾT QUẢ ĐẠT ĐƯỢC
+
+Sau khi hoàn thành, hệ thống có các chức năng:
+
+```text
+1. Người dùng có thể chat với Telegram Bot.
+2. Nội dung chat được gửi vào n8n.
+3. Google Gemini nhận nội dung chat làm prompt.
+4. Gemini sinh bài viết có tiêu đề và nội dung HTML/CSS.
+5. Node JavaScript xử lý JSON đầu ra.
+6. Node WordPress tự động tạo bài viết mới.
+7. Bài viết được publish trực tiếp trên website WordPress.
+```
+
+---
+<img width="1117" height="606" alt="image" src="https://github.com/user-attachments/assets/92c7746f-ecab-4daa-92f2-2381bd515dc7" />
+
+# PHẦN 9: CÁC LINK SỬ DỤNG
+
+```text
+WordPress:
+https://wp-bt4.nthangi.id.vn
+```
+
+```text
+phpMyAdmin:
+https://pma-bt4.nthangi.id.vn
+```
+
+```text
+n8n:
+https://n8n-bt4.nthangi.id.vn
+```
+
+```text
+Telegram Bot:
+https://t.me/thang_ai_blog_bot
 ```
 
 ---
 
-## BƯỚC 16 — Test thật
+# PHẦN 10: NHẬN XÉT
 
-Telegram bot:
+Qua bài tập này, em đã biết cách triển khai một hệ thống tự động hóa hoàn chỉnh bằng mã nguồn mở. Cụ thể, em đã sử dụng Docker Compose để chạy nhiều service gồm MariaDB, phpMyAdmin, WordPress, n8n và Cloudflared. Em cũng biết cách public các service nội bộ ra Internet bằng Cloudflare Tunnel.
 
-Gửi:
+Ngoài ra, em đã biết cách tạo bot Telegram bằng BotFather, kết nối bot với n8n, sử dụng Google Gemini API để sinh nội dung bài viết, xử lý dữ liệu JSON bằng JavaScript và tự động đăng bài lên WordPress thông qua Application Password.
 
-```text
-Viết bài giới thiệu ngành công nghệ thông tin
-```
-
-n8n sẽ:
-
-```text
-Telegram
-→ Gemini
-→ Code JS
-→ WordPress
-```
-
-Sau đó:
-
-F5 WordPress
-
-Sẽ thấy bài mới.
-
-📸 **CHỤP ẢNH 13:** bài auto đăng
-
-📸 **CHỤP ẢNH 14:** workflow chạy xanh thành công
+Kết quả cuối cùng là hệ thống cho phép người dùng chỉ cần nhắn nội dung vào Telegram Bot, sau đó AI tự tạo bài viết và đăng trực tiếp lên website WordPress.
